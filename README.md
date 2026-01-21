@@ -27,7 +27,7 @@ npx localflare
 
 That's it! Localflare will:
 1. Detect your `wrangler.toml` configuration
-2. Start your worker at `http://localhost:8787`
+2. Start your worker at `http://localhost:8787` (or the next available port)
 3. Open the dashboard at `https://studio.localflare.dev`
 
 ## Installation
@@ -93,7 +93,7 @@ Attach mode runs the Localflare API separately, sharing the same `.wrangler/stat
 localflare [configPath] [options]
 
 Options:
-  -p, --port <port>  Worker port (default: 8787)
+  -p, --port <port>  Worker port (default: 8787, auto-falls back if busy)
   -v, --verbose      Verbose output
   --no-open          Don't open browser automatically
   --no-tui           Disable TUI, use simple console output
@@ -104,7 +104,7 @@ Options:
 localflare attach [configPath] [options]
 
 Options:
-  -p, --port <port>  Localflare API port (default: 8788)
+  -p, --port <port>  Localflare API port (default: 8788, auto-falls back if busy)
   --no-open          Don't open browser automatically
   --dev              Open local dashboard instead of studio.localflare.dev
 ```

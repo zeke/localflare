@@ -4,11 +4,32 @@ import { spawn } from 'node:child_process'
 import { findWranglerConfig, WRANGLER_CONFIG_FILES } from 'localflare-core'
 import { existsSync } from 'node:fs'
 import { resolve, dirname, join } from 'node:path'
+import { createServer } from 'node:net'
 import open from 'open'
 import { setupLocalflareDir, formatBindings } from './shadow-config.js'
 import { startTui, type TuiInstance } from './tui/index.js'
 
 const cli = cac('localflare')
+
+const findAvailablePort = async (startPort: number, maxAttempts = 20) => {
+  for (let attempt = 0; attempt <= maxAttempts; attempt += 1) {
+    const candidate = startPort + attempt
+    const isAvailable = await new Promise<boolean>((resolvePort) => {
+      const server = createServer()
+      server.unref()
+      server.on('error', () => resolvePort(false))
+      server.listen(candidate, '127.0.0.1', () => {
+        server.close(() => resolvePort(true))
+      })
+    })
+
+    if (isAvailable) {
+      return candidate
+    }
+  }
+
+  throw new Error(`No available ports found starting from ${startPort}`)
+}
 
 // Parse raw args to extract passthrough args after '--'
 // Usage: npx localflare [options] -- [wrangler options]
@@ -29,7 +50,8 @@ cli
     console.log(pc.dim('  Local Cloudflare Development Dashboard'))
     console.log('')
 
-    const workerPort = Number(options.port)
+    const baseWorkerPort = Number(options.port)
+    const workerPort = await findAvailablePort(baseWorkerPort)
 
     // Find wrangler config (required)
     let resolvedConfig: string
@@ -54,6 +76,10 @@ cli
     }
 
     console.log(pc.dim(`  👀 Detected: ${resolvedConfig}`))
+
+    if (workerPort !== baseWorkerPort) {
+      console.log(pc.yellow(`  ⚠ Port ${baseWorkerPort} in use, switching to ${workerPort}`))
+    }
 
     try {
       // Setup .localflare directory with shadow config
@@ -231,7 +257,8 @@ cli
     console.log(pc.dim('  Attach Mode - Run alongside existing wrangler dev'))
     console.log('')
 
-    const apiPort = Number(options.port)
+    const baseApiPort = Number(options.port)
+    const apiPort = await findAvailablePort(baseApiPort)
 
     // Find wrangler config
     let resolvedConfig: string
@@ -253,6 +280,10 @@ cli
 
     console.log(pc.dim(`  👀 Detected: ${resolvedConfig}`))
 
+    if (apiPort !== baseApiPort) {
+      console.log(pc.yellow(`  ⚠ Port ${baseApiPort} in use, switching to ${apiPort}`))
+    }
+
     try {
       // Setup .localflare directory (but don't add service binding - standalone mode)
       const { shadowConfigPath, manifest } = setupLocalflareDir(resolvedConfig, false) // isPrimary=false
@@ -268,6 +299,9 @@ cli
 
       console.log('')
       console.log(pc.dim(`  🚀 Starting Localflare API on port ${apiPort}...`))
+      if (apiPort !== baseApiPort) {
+        console.log(pc.dim(`  ℹ Requested port ${baseApiPort} was already in use`))
+      }
       console.log('')
 
       // Run localflare-api as standalone worker sharing the same state directory
